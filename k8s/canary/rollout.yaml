@@ -1,0 +1,45 @@
+# Estrategia CANARY con incrementos de 20 % (20 -> 40 -> 60 -> 80 -> 100).
+# Con 5 réplicas cada 20 % equivale a 1 pod de la nueva versión.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout                     # (1) Rollout en lugar de Deployment
+metadata:
+  name: app-canary
+  namespace: taller-rollouts
+spec:
+  replicas: 5
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: app-canary
+  template:
+    metadata:
+      labels:
+        app: app-canary
+    spec:
+      containers:
+        - name: app
+          image: taller-app:v1    # (5) se cambia a taller-app:v2 para liberar la nueva versión
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 2
+            periodSeconds: 3
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits:   { cpu: 100m, memory: 64Mi }
+  strategy:
+    canary:
+      steps:
+        - setWeight: 20           # (2) incrementos de 20 %
+        - pause: {}               # (6) pausa indefinida: promoción MANUAL
+        - setWeight: 40
+        - pause: { duration: 2m } # (3)(4) pausa con duración para validar
+        - setWeight: 60
+        - pause: { duration: 2m }
+        - setWeight: 80
+        - pause: {}               # (6) última validación antes del 100 %: promoción MANUAL
+        # al terminar los pasos el Rollout pasa a 100 %
